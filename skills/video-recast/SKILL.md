@@ -215,6 +215,7 @@ subject_definitions:
 {{/keep-3}}{{#keep-4}}Subject {{keep-4-n}} = {{keep-4}}: not replaced, keeps exactly their look.
 {{/keep-4}}Subject {{setting-n}} = setting, props, lighting. Video 1 = source{{#length}}, {{length}} s{{/length}}{{#fps}}, {{fps}} fps{{/fps}}: framing, camera move, timing, poses, interactions, hard cuts.
 {{#tag-n}}Picture {{tag-n}} = a frame of Video 1: {{tag-boxes}}, only to show who is who. Never draw boxes or numbers in the video.
+Every person who is not in a numbered box is not replaced and keeps their own face, hair, body, outfit and every movement exactly as in Video 1.
 {{/tag-n}}
 summary:
 [video editing + reference generation] Performance, camera, cuts, setting, props, soundtrack keep timing, layout.
