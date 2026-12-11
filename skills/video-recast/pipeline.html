@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recast pipeline</title>
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:#f2f6fa; --surface:#ffffff; --border:#d6e0ea; --border-bright:#818f9e;
+  --text:#0f1a26; --text-dim:#4d6074; --accent:#a34700; --ok:#1c7443; --warn:#776300; --risk:#b0341e; --info:#145f99;
+  --accent-dim: rgb(163 71 0 / .13);
+  --node-top: var(--surface); --lift: rgb(18 22 20 / .12);
+  --t-label:.75rem; --t-small:.875rem; --t-body:1rem; --t-lead:1.25rem; --t-h2:1.625rem; --t-h1:clamp(2.25rem,5.5vw,3.25rem);
+  --s-1:.25rem; --s-2:.5rem; --s-3:.75rem; --s-4:1rem; --s-5:1.5rem; --s-6:2rem; --s-7:3rem; --s-8:4.5rem;
+  --r-1:4px; --r-2:10px;
+  --sans:"IBM Plex Sans", "Helvetica Neue", Helvetica, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0d1520; --surface:#132031; --border:#22324a; --border-bright:#596b87;
+    --text:#e3ecf5; --text-dim:#92a6bb; --accent:#ffb547; --ok:#6fd3a0; --warn:#e8d36a; --risk:#ff7b6b; --info:#7cc0f0;
+    --accent-dim: rgb(255 181 71 / .14);
+    --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45);
+  }
+}
+*{box-sizing:border-box}
+html{font-size:17px}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:var(--t-body);line-height:1.55;font-kerning:normal;font-synthesis:none}
+::selection{background:var(--accent-dim)}
+main{max-width:64rem;margin:0 auto;padding:var(--s-7) var(--s-4) var(--s-8)}
+h1{font-size:var(--t-h1);font-weight:600;letter-spacing:-.03em;line-height:1.08;margin:0 0 var(--s-3);text-wrap:balance}
+h2{font-size:var(--t-h2);font-weight:600;letter-spacing:-.01em;line-height:1.15;margin:var(--s-8) 0 var(--s-4);text-wrap:balance}
+p{margin:0 0 var(--s-3);max-width:65ch;text-wrap:pretty}
+.meta{font-family:var(--mono);font-size:var(--t-label);color:var(--text-dim);margin-bottom:var(--s-5);display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-4);align-items:center}
+.chip{font-family:var(--mono);font-size:var(--t-label);font-weight:600;border:1px solid currentColor;border-radius:var(--r-1);padding:1px 6px;white-space:nowrap}
+.chip.warn{color:var(--warn)} .chip.risk{color:var(--risk)} .chip.ok{color:var(--ok)} .chip.info{color:var(--info)}
+figure{margin:0 0 var(--s-5)}
+.frame{background-color:var(--bg);background-image:linear-gradient(color-mix(in srgb,var(--border) 55%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--border) 55%,transparent) 1px,transparent 1px);background-size:24px 24px;border:1px solid var(--border);border-radius:var(--r-2);padding:var(--s-4);overflow-x:auto}
+.frame svg{display:block;width:100%;height:auto;min-width:46rem}
+.frame.narrow svg{min-width:30rem}
+figcaption{font-size:var(--t-body);color:var(--text-dim);margin-top:var(--s-3);max-width:70ch}
+figcaption b{font-family:var(--mono);font-size:var(--t-small);font-weight:600;color:var(--text);margin-right:var(--s-2)}
+/* svg kit */
+svg text{font-family:var(--sans);fill:var(--text)}
+svg .mono{font-family:var(--mono)}
+svg .dim{fill:var(--text-dim)}
+svg .acc{fill:var(--accent)}
+svg .risk{fill:var(--risk)}
+svg .ok{fill:var(--ok)}
+svg .warn{fill:var(--warn)}
+svg .node{fill:var(--node-top);stroke:var(--border-bright);stroke-width:1.5;filter:drop-shadow(0 2px 3px var(--lift))}
+svg .key{fill:var(--node-top);stroke:var(--accent);stroke-width:2.25;filter:drop-shadow(0 0 7px var(--accent-dim)) drop-shadow(0 2px 3px var(--lift))}
+svg .doc{fill:var(--surface);stroke:var(--border-bright);stroke-width:1.25}
+svg .edge{fill:none;stroke:var(--text-dim);stroke-width:1.75}
+svg .hot{fill:none;stroke:var(--accent);stroke-width:2.75}
+svg .async{fill:none;stroke:var(--text-dim);stroke-width:1.5;stroke-dasharray:6 5}
+svg .halo{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+svg .glyph{fill:none;stroke:var(--text-dim);stroke-width:1.5}
+svg .glyph-acc{fill:none;stroke:var(--accent);stroke-width:1.75}
+svg .risk-s{fill:none;stroke:var(--risk);stroke-width:2}
+svg .ok-s{fill:none;stroke:var(--ok);stroke-width:2}
+svg .warn-s{fill:none;stroke:var(--warn);stroke-width:2}
+svg .bar{fill:var(--border-bright)}
+svg .bar-acc{fill:var(--accent)}
+/* cards */
+.cards{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-4)}
+@media (min-width:48rem){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.cards .wide{grid-column:span 2}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-2);padding:var(--s-4);min-width:0}
+.card h3{font-size:var(--t-body);font-weight:600;margin:0 0 var(--s-2);display:flex;gap:var(--s-2);align-items:baseline}
+.card h3 .n{font-family:var(--mono);font-size:var(--t-label);color:var(--text-dim)}
+.card p{font-size:var(--t-body);margin:0 0 var(--s-2)}
+.card .out{font-family:var(--mono);font-size:var(--t-small);color:var(--text-dim);margin:0}
+.card.key{border-color:var(--accent)}
+pre{font-family:var(--mono);font-size:var(--t-small);background:var(--bg);border:1px solid var(--border);border-radius:var(--r-1);padding:var(--s-2) var(--s-3);white-space:pre-wrap;overflow-wrap:anywhere;margin:var(--s-2) 0}
+code{font-family:var(--mono);font-size:.875em;overflow-wrap:anywhere}
+.mult{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:var(--s-4);margin-top:var(--s-4)}
+.mult .card svg{display:block;width:100%;height:auto}
+.mult .card .chip{margin-bottom:var(--s-2);display:inline-block}
+/* table */
+.table-scroll{overflow-x:auto;border:1px solid var(--border);border-radius:var(--r-2);background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:40rem}
+th{font-family:var(--mono);font-size:var(--t-label);font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);text-align:left;padding:var(--s-3) var(--s-4);background:var(--bg);border-bottom:1px solid var(--border)}
+td{padding:var(--s-3) var(--s-4);border-bottom:1px solid var(--border);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td:first-child{white-space:nowrap;font-weight:600}
+td .src{font-family:var(--mono);font-size:var(--t-small)}
+details{margin-top:var(--s-8);border-top:1px solid var(--border);padding-top:var(--s-4)}
+summary{font-family:var(--mono);font-size:var(--t-small);cursor:pointer;color:var(--text-dim)}
+summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details ul{padding-left:1.2rem;margin:var(--s-3) 0 0}
+details li{margin-bottom:var(--s-2);overflow-wrap:anywhere}
+@media print{:root{--bg:#fff;--surface:#fff}.frame{background-image:none}svg .node,svg .key{filter:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Recast pipeline</h1>
+<div class="meta"><span>Recast</span></div>
+<p>The command tells the agent what to do and has the code to do the job. At each stop it prints the instructions for that step, and the JSON answer has a <code>next</code> field. The agent follows the <code>next</code> field at each stop.</p>
+
+<figure>
+  <div class="frame">
+  <svg viewBox="0 0 1240 490" role="img" aria-label="Five step flow: source clip goes to find the shots, look at the frames, draw the box frame and fill the prompt, swap the people, put the range back, then final video. Reference pictures feed steps 2, 3 and 4. The command stops after step 2 for the boxes and after step 3 for the user's yes, and prints the step at each stop. Original audio goes straight to step 5.">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker>
+    </defs>
+
+    <rect class="node" x="531" y="16" width="220" height="82" rx="6"/>
+    <g class="glyph">
+      <rect x="547" y="34" width="22" height="28" rx="2"/><circle cx="558" cy="44" r="5"/>
+      <rect x="575" y="34" width="22" height="28" rx="2"/><circle cx="586" cy="44" r="5"/>
+      <rect x="603" y="34" width="22" height="28" rx="2"/><circle cx="614" cy="44" r="5"/>
+    </g>
+    <text x="547" y="86" font-size="16" font-weight="600">Reference pictures</text>
+    <text x="640" y="54" font-size="14" class="mono dim">1 to 4,</text>
+    <text x="640" y="70" font-size="14" class="mono dim">box frame counts</text>
+
+    <path class="edge" d="M641 98 V140"/>
+    <path class="edge" d="M455 140 H827"/>
+    <path class="edge" d="M455 140 V182" marker-end="url(#arr)"/>
+    <path class="hot" d="M641 140 V182" marker-end="url(#arr)"/>
+    <path class="hot" d="M827 140 V182" marker-end="url(#arr)"/>
+    <text x="463" y="168" font-size="15" class="mono dim halo">look</text>
+    <text x="649" y="168" font-size="15" class="mono acc halo">pair</text>
+    <text x="835" y="168" font-size="15" class="mono acc halo">send</text>
+
+    <rect class="node" x="16" y="190" width="140" height="100" rx="6"/>
+    <g class="glyph">
+      <rect x="32" y="204" width="56" height="34" rx="2"/>
+      <line x1="32" y1="211" x2="88" y2="211"/><line x1="32" y1="231" x2="88" y2="231"/>
+      <line x1="46" y1="204" x2="46" y2="238"/><line x1="60" y1="204" x2="60" y2="238"/><line x1="74" y1="204" x2="74" y2="238"/>
+    </g>
+    <text x="32" y="260" font-size="16" font-weight="600">Source video</text>
+    <text x="32" y="279" font-size="15" class="mono dim">5 to 30 s range</text>
+
+    <rect class="node" x="196" y="184" width="146" height="112" rx="6"/>
+    <text x="210" y="208" font-size="15" class="mono dim">STEP 1</text>
+    <text x="210" y="234" font-size="18" font-weight="600">Find the shots</text>
+    <text x="210" y="272" font-size="15" class="mono dim">command</text>
+
+    <rect class="node" x="382" y="184" width="146" height="112" rx="6"/>
+    <text x="396" y="208" font-size="15" class="mono dim">STEP 2</text>
+    <text x="396" y="234" font-size="18" font-weight="600">Look at the</text>
+    <text x="396" y="253" font-size="18" font-weight="600">frames</text>
+    <text x="396" y="281" font-size="15" class="mono dim">agent</text>
+
+    <rect class="key" x="568" y="184" width="146" height="112" rx="6"/>
+    <text x="582" y="208" font-size="15" class="mono acc">STEP 3</text>
+    <text x="582" y="234" font-size="18" font-weight="600">Box frame</text>
+    <text x="582" y="253" font-size="18" font-weight="600">and prompt</text>
+    <text x="582" y="281" font-size="15" class="mono dim">agent, command</text>
+
+    <rect class="key" x="754" y="184" width="146" height="112" rx="6"/>
+    <text x="768" y="208" font-size="15" class="mono acc">STEP 4</text>
+    <text x="768" y="234" font-size="18" font-weight="600">Swap the</text>
+    <text x="768" y="253" font-size="18" font-weight="600">people</text>
+    <text x="768" y="281" font-size="15" class="mono dim">MiniCut</text>
+
+    <rect class="node" x="940" y="184" width="146" height="112" rx="6"/>
+    <text x="954" y="208" font-size="15" class="mono dim">STEP 5</text>
+    <text x="954" y="234" font-size="18" font-weight="600">Put the</text>
+    <text x="954" y="253" font-size="18" font-weight="600">range back</text>
+    <text x="954" y="281" font-size="15" class="mono dim">command</text>
+
+    <rect class="node" x="1112" y="190" width="116" height="100" rx="6"/>
+    <g class="glyph-acc">
+      <rect x="1128" y="204" width="56" height="34" rx="2"/>
+      <path d="M1150 213 L1164 221 L1150 229 z"/>
+    </g>
+    <text x="1128" y="260" font-size="16" font-weight="600">Final video</text>
+    <text x="1128" y="279" font-size="15" class="mono dim">with audio</text>
+
+    <path class="edge" d="M156 240 H194" marker-end="url(#arr)"/>
+    <path class="edge" d="M342 240 H380" marker-end="url(#arr)"/>
+    <path class="edge" d="M528 240 H566" marker-end="url(#arr)"/>
+    <path class="edge" d="M714 240 H752" marker-end="url(#arr)"/>
+    <path class="edge" d="M900 240 H938" marker-end="url(#arr)"/>
+    <path class="edge" d="M1086 240 H1110" marker-end="url(#arr)"/>
+
+    <path class="edge" d="M269 296 V330" marker-end="url(#arr)"/>
+    <path class="doc" d="M196 332 H330 L342 344 V400 H196 Z"/>
+    <text x="208" y="356" font-size="15">Shot times,</text>
+    <text x="208" y="375" font-size="15">one frame and</text>
+    <text x="208" y="394" font-size="15">one grid each</text>
+
+    <path class="edge" d="M455 296 V330" marker-end="url(#arr)"/>
+    <path class="doc" d="M382 332 H516 L528 344 V400 H382 Z"/>
+    <text x="394" y="356" font-size="15" class="acc" font-weight="600">People left</text>
+    <text x="394" y="375" font-size="15">to right, each</text>
+    <text x="394" y="394" font-size="15">replace or keep</text>
+
+    <path class="edge" d="M641 296 V330" marker-end="url(#arr)"/>
+    <path class="doc" d="M568 332 H702 L714 344 V400 H568 Z"/>
+    <text x="580" y="356" font-size="15">Numbered box</text>
+    <text x="580" y="375" font-size="15">frame, prompt of</text>
+    <text x="580" y="394" font-size="15">2,000 chars max</text>
+
+    <path class="edge" d="M827 296 V330" marker-end="url(#arr)"/>
+    <path class="doc" d="M754 332 H888 L900 344 V400 H754 Z"/>
+    <text x="766" y="362" font-size="15">Swapped range,</text>
+    <text x="766" y="384" font-size="15" class="dim">up to 4 people</text>
+
+    <path class="edge" d="M455 400 V418"/>
+    <rect x="382" y="418" width="146" height="28" rx="4" fill="var(--surface)" stroke="var(--info)" stroke-width="1.5"/>
+    <text x="396" y="437" font-size="15" class="mono" style="fill:var(--info)">Stop: boxes</text>
+
+    <path class="edge" d="M641 400 V418"/>
+    <rect x="568" y="418" width="146" height="28" rx="4" fill="var(--surface)" stroke="var(--info)" stroke-width="1.5"/>
+    <text x="582" y="437" font-size="15" class="mono" style="fill:var(--info)">Stop: user yes</text>
+
+    <path class="async" d="M86 290 V472 H1013 V298" marker-end="url(#arr)"/>
+    <text x="760" y="464" font-size="15" class="mono dim">original audio, put back unchanged</text>
+  </svg>
+  </div>
+  <figcaption><b>Fig. 1</b>Steps 3 and 4 carry the signals that tell Recast who replaces whom. At the boxes stop the command prints the step 1 and step 2 instructions and the description prompt. At the user yes stop it prints the cast plan step and the price.</figcaption>
+</figure>
+
+<h2>Picture to person match</h2>
+<figure>
+  <div class="frame narrow">
+  <svg viewBox="0 0 900 300" role="img" aria-label="Picture order, the numbered box frame and the prompt role all point at the same person in the clip.">
+    <defs>
+      <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker>
+    </defs>
+    <rect class="key" x="16" y="16" width="260" height="104" rx="6"/>
+    <text x="32" y="42" font-size="14" class="mono acc">SIGNAL 1</text>
+    <text x="32" y="68" font-size="17" font-weight="600">Picture order</text>
+    <text x="32" y="92" font-size="15" class="dim">Picture 2 is the new</text>
+    <text x="32" y="110" font-size="15" class="dim">look for Subject 2</text>
+
+    <rect class="key" x="320" y="16" width="260" height="104" rx="6"/>
+    <text x="336" y="42" font-size="14" class="mono acc">SIGNAL 2</text>
+    <text x="336" y="68" font-size="17" font-weight="600">Box frame</text>
+    <text x="336" y="92" font-size="15" class="dim">Box 2 sits on the person</text>
+    <text x="336" y="110" font-size="15" class="dim">Subject 2 replaces</text>
+
+    <rect class="key" x="624" y="16" width="260" height="104" rx="6"/>
+    <text x="640" y="42" font-size="14" class="mono acc">SIGNAL 3</text>
+    <text x="640" y="68" font-size="17" font-weight="600">Prompt role</text>
+    <text x="640" y="92" font-size="15" class="dim">Subject 2 replaces the</text>
+    <text x="640" y="110" font-size="15" class="dim">person in box 2</text>
+
+    <rect class="node" x="300" y="190" width="300" height="94" rx="6"/>
+    <text x="316" y="216" font-size="14" class="mono dim">IN THE CLIP</text>
+    <text x="316" y="242" font-size="17" font-weight="600">Person 2</text>
+    <text x="316" y="266" font-size="15" class="dim">one person, in every shot</text>
+
+    <path class="hot" d="M146 120 C146 170, 300 170, 380 188" marker-end="url(#arr2)"/>
+    <path class="hot" d="M450 120 V188" marker-end="url(#arr2)"/>
+    <path class="hot" d="M754 120 C754 170, 600 170, 520 188" marker-end="url(#arr2)"/>
+  </svg>
+  </div>
+  <figcaption><b>Fig. 2</b>All three signals name the same person, so Recast gets one answer for each person.</figcaption>
+</figure>
+
+<h2>Clip split</h2>
+<figure>
+  <div class="frame">
+  <svg viewBox="0 0 1110 300" role="img" aria-label="A shot over 15 s goes to plan the clips, then one price for all clips and the user's yes, then the command runs clip 1 on the source and each later clip on the previous clip's final.mp4, then one final.mp4 of the whole range.">
+    <defs>
+      <marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker>
+    </defs>
+
+    <rect class="node" x="16" y="40" width="160" height="104" rx="6"/>
+    <text x="32" y="80" font-size="17" font-weight="600">Shot over 15 s</text>
+    <text x="32" y="104" font-size="15" class="mono dim">in the range</text>
+
+    <rect class="key" x="216" y="40" width="180" height="104" rx="6"/>
+    <text x="232" y="64" font-size="15" class="mono acc">COMMAND</text>
+    <text x="232" y="92" font-size="17" font-weight="600">Plan the clips</text>
+    <text x="232" y="118" font-size="15" class="mono dim">5 to 15 s each</text>
+
+    <rect class="node" x="436" y="40" width="180" height="104" rx="6"/>
+    <text x="452" y="64" font-size="15" class="mono dim">COMMAND</text>
+    <text x="452" y="92" font-size="17" font-weight="600">One price</text>
+    <text x="452" y="118" font-size="15" class="mono dim">for all clips</text>
+
+    <rect class="key" x="656" y="40" width="220" height="104" rx="6"/>
+    <text x="672" y="64" font-size="15" class="mono acc">COMMAND, ON --yes</text>
+    <text x="672" y="92" font-size="17" font-weight="600">Run clip N</text>
+    <text x="672" y="118" font-size="15" class="mono dim">on clip N-1 final.mp4</text>
+
+    <rect class="node" x="916" y="40" width="178" height="104" rx="6"/>
+    <g class="glyph-acc">
+      <rect x="932" y="54" width="44" height="28" rx="2"/>
+      <path d="M948 61 L960 68 L948 75 z"/>
+    </g>
+    <text x="932" y="108" font-size="17" font-weight="600">One final.mp4</text>
+    <text x="932" y="130" font-size="15" class="mono dim">whole range</text>
+
+    <path class="edge" d="M176 92 H214" marker-end="url(#arr3)"/>
+    <path class="edge" d="M396 92 H434" marker-end="url(#arr3)"/>
+    <path class="edge" d="M616 92 H654" marker-end="url(#arr3)"/>
+    <path class="edge" d="M876 92 H914" marker-end="url(#arr3)"/>
+
+    <path class="edge" d="M306 144 V176" marker-end="url(#arr3)"/>
+    <path class="doc" d="M216 178 H384 L396 190 V262 H216 Z"/>
+    <text x="228" y="202" font-size="15">At a cut that fits,</text>
+    <text x="228" y="221" font-size="15">small cuts too.</text>
+    <text x="228" y="240" font-size="15">Else even clips.</text>
+
+    <path class="edge" d="M526 144 V176"/>
+    <rect x="436" y="176" width="180" height="28" rx="4" fill="var(--surface)" stroke="var(--info)" stroke-width="1.5"/>
+    <text x="452" y="195" font-size="15" class="mono" style="fill:var(--info)">Stop: user yes</text>
+
+    <path class="hot" d="M846 144 V214 H706 V146" marker-end="url(#arr3)"/>
+    <text x="656" y="244" font-size="15" class="mono acc halo">next clip starts 39 frames early</text>
+    <text x="656" y="266" font-size="15" class="mono dim halo">and adds the overlap prompt line</text>
+  </svg>
+  </div>
+  <figcaption><b>Fig. 3</b>The command plans, prices and runs the clips itself. Clip 1 runs on the source video. Each later clip runs on the previous clip's final.mp4.</figcaption>
+</figure>
+
+<h2>Steps</h2>
+<div class="cards">
+  <div class="card">
+    <h3><span class="n">1</span>Find the shots</h3>
+    <p>The command finds each hard cut in the range. It writes one frame from the middle of each shot, and the same frame with a line every 10% of the width and height. The clip is not cut: one range holds several shots, up to 30 s. A shot over 15 s is split into clips (Clip split card).</p>
+    <p class="out">Out: shot times, frames, grid frames</p>
+  </div>
+  <div class="card">
+    <h3><span class="n">2</span>Look at the frames</h3>
+    <p>With no boxes, the command prints the step 1 and step 2 instructions and the description prompt, then stops. The agent opens the frames and lists every visible person left to right. Each person is paired with a reference picture, or gets a keep line.</p>
+    <p class="out">Out: people left to right, replace or keep</p>
+  </div>
+  <div class="card">
+    <h3>Character sheet, optional</h3>
+    <p>When a picture shows only a face, the agent asks what the new person wears. <code>--sheet --outfit-1 "&lt;outfit&gt;"</code> makes one sheet per person: a large face on the left and front, side and back views on the right. The agent answers the Picture check, then uses the sheet as that person's picture.</p>
+    <p class="out">Out: one sheet per person, the recast line that uses it</p>
+  </div>
+  <div class="card key">
+    <h3><span class="n">3</span>Box frame and prompt</h3>
+    <p>The box is mandatory, one person too. With 1 to 3 people, the agent reads a box for each off the grid frame. The command draws numbered boxes on one frame and sends it as the last picture. It fills the prompt and refuses one over 2,000 characters.</p>
+    <p>The command prints the cast plan step and the cast plan: the video and range, then one line per person (who in the clip, the box, the picture that replaces them) and the people kept. It stops for the user's yes. The agent shows it to the user with the box frame and the price.</p>
+    <p class="out">Out: box frame, filled prompt, cast plan, price</p>
+  </div>
+  <div class="card key wide">
+    <h3><span class="n">4</span>Swap the people</h3>
+    <p>After the user's yes to the cast plan and the price, <code>minicut video-recast</code> sends the range, the pictures in order, the box frame and the prompt, which starts:</p>
+    <pre>subject_definitions:
+Subject 1 = picture 1: replaces {role-1}.
+Face, hair, body, full outfit from each picture, every shot, any position or size.</pre>
+    <p>Each role is a role and a position, never clothes. Every person not replaced gets a keep line. The prompt tells Recast never to draw the boxes. One pass replaces up to 4 people.</p>
+    <p class="out">Out: swapped range</p>
+  </div>
+  <div class="card">
+    <h3><span class="n">5</span>Put the range back</h3>
+    <p>The command puts the swapped range back into the clip and lays the original sound over the whole clip.</p>
+    <p class="out">Out: final video</p>
+  </div>
+  <div class="card wide">
+    <h3>Clip split</h3>
+    <p>The model takes no shot over 15 s. The command cuts a long shot at an existing cut where one fits, small cuts included. With no cut that fits, the clips are even, and each later clip starts 39 frames before the previous one ends. Every clip is 15 s or less and 5 s or more.</p>
+    <p>The command prices the clips together and shows every clip range in the cast plan. On <code>--yes</code> it runs them one after another. Each later clip runs on the previous clip's final.mp4, with this line at the end of the prompt:</p>
+    <pre>Its first {overlap} seconds are already-edited footage carried over from the preceding section.</pre>
+    <p class="out">Out: one final.mp4 of the whole range</p>
+  </div>
+</div>
+
+</main>
+</body>
+</html>
