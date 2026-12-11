@@ -13,13 +13,13 @@
 安装这个技能：
 
 ```
-npx skills add minicut-official/minicut
+npx skills add minicut-official/skills
 ```
 
 或者把这句话发给你的智能体：
 
 ```
-Install this skill for me: https://github.com/minicut-official/minicut/tree/main/skills/video-recast
+Install this skill for me: https://github.com/minicut-official/skills/tree/main/skills/video-recast
 ```
 
 安装 MiniCut CLI，完成设置并登录：

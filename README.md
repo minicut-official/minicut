@@ -5,7 +5,7 @@ Agent skills for editing video with [MiniCut](https://minicut.ai), for Claude Co
 ## Install
 
 ```
-npx skills add minicut-official/minicut
+npx skills add minicut-official/skills
 ```
 
 ## Skills

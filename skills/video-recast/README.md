@@ -13,13 +13,13 @@ Use only your own face, or a face you hold a licence for.
 Install the skill:
 
 ```
-npx skills add minicut-official/minicut
+npx skills add minicut-official/skills
 ```
 
 Or paste this to your agent:
 
 ```
-Install this skill for me: https://github.com/minicut-official/minicut/tree/main/skills/video-recast
+Install this skill for me: https://github.com/minicut-official/skills/tree/main/skills/video-recast
 ```
 
 Install the MiniCut CLI, set it up and sign in:
