@@ -1,0 +1,9 @@
+{
+  "skills": [
+    {
+      "name": "video-recast",
+      "description": "Replaces whole people in a video clip with the people in your pictures.",
+      "ref": "670478c2362de74f623a37dc88da3228f86ff8bd"
+    }
+  ]
+}
