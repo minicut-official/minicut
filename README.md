@@ -13,3 +13,7 @@ npx skills add minicut-official/minicut
 | Skill | What it does |
 |---|---|
 | [video-recast](skills/video-recast) | Replaces whole people in a video clip with the people in your pictures. |
+
+## License
+
+MIT. See [LICENSE](LICENSE).
